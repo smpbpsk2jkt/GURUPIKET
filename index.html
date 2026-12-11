@@ -1014,6 +1014,14 @@ function doGet(e) {
                                 </div>
                             </div>
                             <div class="flex flex-wrap gap-2.5 pt-1">
+                                <button onclick="copyFullAppWithData()" class="px-4 py-2.5 bg-indigo-700 hover:bg-indigo-800 text-white text-xs font-bold rounded-xl shadow-sm transition flex items-center gap-2">
+                                    <i class="fa-solid fa-copy"></i>
+                                    <span>Copy Kode Aplikasi + Seluruh Data</span>
+                                </button>
+                                <button onclick="downloadFullAppWithData()" class="px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl shadow-sm transition flex items-center gap-2">
+                                    <i class="fa-solid fa-file-code"></i>
+                                    <span>Download File HTML + Data (.html)</span>
+                                </button>
                                 <button onclick="exportJsonBackup()" class="px-4 py-2.5 bg-slate-700 hover:bg-slate-800 text-white text-xs font-bold rounded-xl transition flex items-center gap-2">
                                     <i class="fa-solid fa-download"></i>
                                     <span>Download File Backup (.json)</span>
@@ -1198,6 +1206,9 @@ function doGet(e) {
         currentDate: getTodayISO()
     };
 
+    // Data tertanam otomatis saat aplikasi di-copy-paste atau diunduh sebagai HTML mandiri
+    const EMBEDDED_APP_DATA = null;
+
     // =========================================================================
     // 2. INISIALISASI & PENYIMPANAN
     // =========================================================================
@@ -1213,6 +1224,37 @@ function doGet(e) {
 
     function loadFromStorage() {
         try {
+            // Jika ada data tertanam (hasil copy-paste / download HTML mandiri) dan penyimpanan lokal belum memiliki data tersebut, muat otomatis
+            if (EMBEDDED_APP_DATA && typeof EMBEDDED_APP_DATA === 'object') {
+                if (!localStorage.getItem(STORAGE_KEYS.ADMIN_CREDS) && EMBEDDED_APP_DATA.adminCreds) {
+                    saveToStorage(STORAGE_KEYS.ADMIN_CREDS, EMBEDDED_APP_DATA.adminCreds);
+                }
+                if (!localStorage.getItem(STORAGE_KEYS.LOGO) && EMBEDDED_APP_DATA.logoBase64) {
+                    saveToStorage(STORAGE_KEYS.LOGO, EMBEDDED_APP_DATA.logoBase64);
+                }
+                if (!localStorage.getItem(STORAGE_KEYS.TTD_KEPSEK) && EMBEDDED_APP_DATA.ttdKepsekBase64) {
+                    saveToStorage(STORAGE_KEYS.TTD_KEPSEK, EMBEDDED_APP_DATA.ttdKepsekBase64);
+                }
+                if (!localStorage.getItem(STORAGE_KEYS.STEMPEL_KEPSEK) && EMBEDDED_APP_DATA.stempelKepsekBase64) {
+                    saveToStorage(STORAGE_KEYS.STEMPEL_KEPSEK, EMBEDDED_APP_DATA.stempelKepsekBase64);
+                }
+                if (!localStorage.getItem(STORAGE_KEYS.TTD_PIKET) && EMBEDDED_APP_DATA.ttdPiketBase64) {
+                    saveToStorage(STORAGE_KEYS.TTD_PIKET, EMBEDDED_APP_DATA.ttdPiketBase64);
+                }
+                if (!localStorage.getItem(STORAGE_KEYS.SETTINGS) && EMBEDDED_APP_DATA.settings) {
+                    saveToStorage(STORAGE_KEYS.SETTINGS, EMBEDDED_APP_DATA.settings);
+                }
+                if (!localStorage.getItem(STORAGE_KEYS.MASTER_SISWA) && EMBEDDED_APP_DATA.masterSiswa) {
+                    saveToStorage(STORAGE_KEYS.MASTER_SISWA, EMBEDDED_APP_DATA.masterSiswa);
+                }
+                if (!localStorage.getItem(STORAGE_KEYS.MASTER_GURU) && EMBEDDED_APP_DATA.masterGuru) {
+                    saveToStorage(STORAGE_KEYS.MASTER_GURU, EMBEDDED_APP_DATA.masterGuru);
+                }
+                if (!localStorage.getItem(STORAGE_KEYS.PIKET_RECORDS) && EMBEDDED_APP_DATA.piketRecords) {
+                    saveToStorage(STORAGE_KEYS.PIKET_RECORDS, EMBEDDED_APP_DATA.piketRecords);
+                }
+            }
+
             const savedCreds = localStorage.getItem(STORAGE_KEYS.ADMIN_CREDS);
             if (savedCreds) state.adminCreds = JSON.parse(savedCreds);
 
@@ -2347,6 +2389,62 @@ function doGet(e) {
         link.download = `Backup_Piket_SMP_BPSK_II_${state.currentDate}.json`;
         link.click();
         showToast('File cadangan (.json) berhasil diunduh!', 'success');
+    }
+
+    function buildSelfContainedHtmlWithData() {
+        const snapshot = {
+            embeddedAt: new Date().toISOString(),
+            adminCreds: state.adminCreds,
+            logoBase64: state.logoBase64,
+            ttdKepsekBase64: state.ttdKepsekBase64,
+            stempelKepsekBase64: state.stempelKepsekBase64,
+            ttdPiketBase64: state.ttdPiketBase64,
+            settings: state.settings,
+            masterSiswa: state.masterSiswa,
+            masterGuru: state.masterGuru,
+            piketRecords: state.piketRecords
+        };
+
+        // Ambil sumber kode HTML utuh saat ini
+        let fullHtml = '<!DOCTYPE html>\n' + document.documentElement.outerHTML;
+        // Bersihkan elemen toast sementara jika sedang tampil
+        fullHtml = fullHtml.replace(/<div id="toast-container"[\s\S]*?<\/div>/, '<div id="toast-container" class="no-print fixed bottom-5 right-5 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none"></div>');
+
+        const serializedData = JSON.stringify(snapshot).replace(/<\/script>/gi, '<\\/script>');
+        const markerRegex = /const EMBEDDED_APP_DATA = [\s\S]*?;\s*\n/;
+        fullHtml = fullHtml.replace(markerRegex, `const EMBEDDED_APP_DATA = ${serializedData};\n`);
+        return fullHtml;
+    }
+
+    function copyFullAppWithData() {
+        try {
+            const htmlWithData = buildSelfContainedHtmlWithData();
+            const textarea = document.createElement('textarea');
+            textarea.value = htmlWithData;
+            document.body.appendChild(textarea);
+            textarea.select();
+            document.execCommand('copy');
+            document.body.removeChild(textarea);
+            showToast('Kode aplikasi lengkap beserta seluruh data berhasil disalin! Siap di-paste ke mana saja tanpa kehilangan data.', 'success');
+        } catch (err) {
+            console.error(err);
+            showToast('Gagal menyalin kode aplikasi.', 'error');
+        }
+    }
+
+    function downloadFullAppWithData() {
+        try {
+            const htmlWithData = buildSelfContainedHtmlWithData();
+            const blob = new Blob([htmlWithData], { type: 'text/html;charset=utf-8' });
+            const link = document.createElement('a');
+            link.href = URL.createObjectURL(blob);
+            link.download = `Aplikasi_Piket_SMP_BPSK_II_JAKARTA_${state.currentDate}.html`;
+            link.click();
+            showToast('File aplikasi HTML siap pakai beserta seluruh data berhasil diunduh!', 'success');
+        } catch (err) {
+            console.error(err);
+            showToast('Gagal mengunduh file aplikasi.', 'error');
+        }
     }
 
     document.getElementById('import-json-backup').addEventListener('change', function(e) {
